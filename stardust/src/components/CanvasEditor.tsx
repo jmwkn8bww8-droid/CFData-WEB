@@ -22,6 +22,8 @@ export function CanvasEditor({ canvasId }: Props) {
   const [status, setStatus] = useState("载入中…");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const redraw = useCallback((next: CanvasContent) => {
     const canvas = canvasRef.current;
@@ -48,10 +50,16 @@ export function CanvasEditor({ canvasId }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    setReady(false);
+    setLoadError(null);
+    setStatus("载入中…");
     (async () => {
       const res = await fetch(`/api/canvases/${canvasId}`, { cache: "no-store" });
       if (!res.ok) {
-        if (!cancelled) setStatus("无法打开画布");
+        if (!cancelled) {
+          setLoadError("找不到这张画布，可能已被删除。");
+          setStatus("无法打开");
+        }
         return;
       }
       const data = (await res.json()) as {
@@ -62,6 +70,8 @@ export function CanvasEditor({ canvasId }: Props) {
       setTitle(data.title);
       const next = data.content?.version === 1 ? data.content : EMPTY_CONTENT;
       setContent(next);
+      setDirty(false);
+      setReady(true);
       setStatus("已载入");
       requestAnimationFrame(() => redraw(next));
     })();
@@ -71,8 +81,8 @@ export function CanvasEditor({ canvasId }: Props) {
   }, [canvasId, redraw]);
 
   useEffect(() => {
-    redraw(content);
-  }, [content, redraw]);
+    if (ready) redraw(content);
+  }, [content, ready, redraw]);
 
   function pointerPos(event: React.PointerEvent<HTMLCanvasElement>): Point {
     const canvas = canvasRef.current!;
@@ -86,6 +96,7 @@ export function CanvasEditor({ canvasId }: Props) {
   }
 
   function onPointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!ready) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drawing.current = true;
     const point = pointerPos(event);
@@ -123,6 +134,7 @@ export function CanvasEditor({ canvasId }: Props) {
   }
 
   function undo() {
+    if (!ready) return;
     setContent((prev) => ({
       ...prev,
       strokes: prev.strokes.slice(0, -1),
@@ -132,12 +144,14 @@ export function CanvasEditor({ canvasId }: Props) {
   }
 
   function clearBoard() {
+    if (!ready) return;
     setContent((prev) => ({ ...prev, strokes: [] }));
     setDirty(true);
     setStatus("未保存");
   }
 
   async function save() {
+    if (!ready || !dirty) return;
     setSaving(true);
     setStatus("保存中…");
     const canvas = canvasRef.current;
@@ -167,85 +181,105 @@ export function CanvasEditor({ canvasId }: Props) {
             <Link href="/studio">返回工作室</Link>
           </li>
         </ul>
-        <button className="btn btn-primary btn-compact" onClick={save} disabled={saving || !dirty}>
-          {saving ? "保存中…" : dirty ? "保存" : "已是最新"}
+        <button
+          className="btn btn-primary btn-compact"
+          onClick={save}
+          disabled={!ready || saving || !dirty}
+        >
+          {saving ? "保存中…" : dirty ? "保存" : "已保存"}
         </button>
       </header>
 
       <main className="page editor-shell">
-        <div className="editor-bar">
-          <input
-            className="title-input"
-            value={title}
-            maxLength={80}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              setDirty(true);
-              setStatus("未保存");
-            }}
-            aria-label="画布标题"
-          />
-          <p className="status-line">{status}</p>
-        </div>
+        {loadError ? (
+          <div className="empty-state">
+            <p>{loadError}</p>
+            <Link href="/studio" className="btn btn-primary" style={{ marginTop: 20 }}>
+              返回工作室
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="editor-bar">
+              <input
+                className="title-input"
+                value={title}
+                maxLength={80}
+                disabled={!ready}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setDirty(true);
+                  setStatus("未保存");
+                }}
+                aria-label="画布标题"
+              />
+              <p className="status-line">{status}</p>
+            </div>
 
-        <div className="editor-tools">
-          <button
-            type="button"
-            className={`tool-chip ${tool === "pen" ? "active" : ""}`}
-            onClick={() => setTool("pen")}
-          >
-            画笔
-          </button>
-          <button
-            type="button"
-            className={`tool-chip ${tool === "eraser" ? "active" : ""}`}
-            onClick={() => setTool("eraser")}
-          >
-            橡皮
-          </button>
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={`color-swatch ${color === c ? "active" : ""}`}
-              style={{ background: c }}
-              onClick={() => {
-                setColor(c);
-                setTool("pen");
-              }}
-              aria-label={`颜色 ${c}`}
-            />
-          ))}
-          {SIZES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              className={`tool-chip ${size === s ? "active" : ""}`}
-              onClick={() => setSize(s)}
-            >
-              {s}px
-            </button>
-          ))}
-          <button type="button" className="tool-chip" onClick={undo}>
-            撤销
-          </button>
-          <button type="button" className="tool-chip" onClick={clearBoard}>
-            清空
-          </button>
-        </div>
+            <div className="editor-tools">
+              <button
+                type="button"
+                className={`tool-chip ${tool === "pen" ? "active" : ""}`}
+                onClick={() => setTool("pen")}
+                disabled={!ready}
+              >
+                画笔
+              </button>
+              <button
+                type="button"
+                className={`tool-chip ${tool === "eraser" ? "active" : ""}`}
+                onClick={() => setTool("eraser")}
+                disabled={!ready}
+              >
+                橡皮
+              </button>
+              {COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`color-swatch ${color === c ? "active" : ""}`}
+                  style={{ background: c }}
+                  disabled={!ready}
+                  onClick={() => {
+                    setColor(c);
+                    setTool("pen");
+                  }}
+                  aria-label={`颜色 ${c}`}
+                />
+              ))}
+              {SIZES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className={`tool-chip ${size === s ? "active" : ""}`}
+                  disabled={!ready}
+                  onClick={() => setSize(s)}
+                >
+                  {s}px
+                </button>
+              ))}
+              <button type="button" className="tool-chip" onClick={undo} disabled={!ready}>
+                撤销
+              </button>
+              <button type="button" className="tool-chip" onClick={clearBoard} disabled={!ready}>
+                清空
+              </button>
+            </div>
 
-        <div className="board-wrap">
-          <canvas
-            ref={canvasRef}
-            width={1280}
-            height={720}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={endStroke}
-            onPointerCancel={endStroke}
-            onPointerLeave={endStroke}
-          />
-        </div>
+            <div className="board-wrap">
+              <canvas
+                ref={canvasRef}
+                width={1280}
+                height={720}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={endStroke}
+                onPointerCancel={endStroke}
+                onPointerLeave={endStroke}
+              />
+            </div>
+          </>
+        )}
       </main>
     </div>
   );

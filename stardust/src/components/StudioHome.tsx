@@ -102,9 +102,9 @@ export function StudioHome() {
             <h1>创作工作室</h1>
             <p className="muted">
               {me
-                ? `${me.name} 的画布 · 作品会保存到你的账号`
+                ? `你好，${me.name} · 作品会保存到你的账号`
                 : "加载中…"}
-              {me?.stage === "preview" ? " · 预览环境（样本数据）" : ""}
+              {me?.stage === "preview" ? " · 预览环境" : ""}
             </p>
           </div>
         </div>
