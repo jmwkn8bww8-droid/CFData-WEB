@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b1210" />
+    <title>墨潮 · 竹渡</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b1210'/%3E%3Ccircle cx='40' cy='22' r='14' fill='%23d9c89a'/%3E%3Crect x='26' y='28' width='10' height='26' fill='%23e8ebe4'/%3E%3Crect x='22' y='38' width='18' height='12' fill='%231a2420'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="墨潮游戏画布"></canvas>
+
+      <section id="title-screen" class="screen">
+        <div class="title-wash" aria-hidden="true"></div>
+        <div class="title-copy">
+          <p class="eyebrow">水墨动作 · 无尽生存</p>
+          <h1>墨潮</h1>
+          <span class="seal">竹渡</span>
+          <p class="tagline">月下执剑，破潮而进。升级时从三本秘籍中择一。</p>
+          <div class="title-actions">
+            <button id="btn-start" class="btn primary" type="button">进入无尽</button>
+            <button id="btn-howto" class="btn ghost" type="button">武学谱</button>
+          </div>
+          <p id="best-score" class="best">斩敌纪录 · 0</p>
+        </div>
+        <aside class="title-hero" aria-hidden="true">
+          <div class="moon"></div>
+          <div class="reed reed-a"></div>
+          <div class="reed reed-b"></div>
+          <div class="figure"></div>
+        </aside>
+        <footer class="title-foot">
+          <span>WASD 移动</span>
+          <span>J / 点击 斩击</span>
+          <span>空格 踏影</span>
+          <span>Q 回风</span>
+        </footer>
+      </section>
+
+      <section id="howto-screen" class="screen hidden">
+        <div class="panel howto">
+          <h2>武学谱</h2>
+          <ul>
+            <li><b>斩击</b> — 面向最近敌人挥剑，也可鼠标瞄准后按 J 或点击。</li>
+            <li><b>踏影步</b> — 短距闪避，无敌一瞬，冷却后复原。</li>
+            <li><b>回风斩</b> — 周身剑气，清扫近身潮涌。</li>
+            <li><b>破潮</b> — 击杀积攒破潮值，满则推进下一波；第五波迎战首领。</li>
+            <li><b>秘籍</b> — 修为满时暂停，三选一强化技能或属性。</li>
+          </ul>
+          <button id="btn-howto-back" class="btn primary" type="button">返回</button>
+        </div>
+      </section>
+
+      <div id="hud" class="hidden">
+        <div class="hud-left">
+          <div class="nameplate">
+            <div class="name-row">
+              <strong>无名剑客</strong>
+              <span id="hud-tier">一重</span>
+            </div>
+            <div class="bar-row">
+              <span>气血</span>
+              <div class="bar hp"><i id="bar-hp"></i></div>
+              <em id="hud-hp">100</em>
+            </div>
+            <div class="bar-row">
+              <span>修为</span>
+              <div class="bar xp"><i id="bar-xp"></i></div>
+              <em id="hud-xp">0</em>
+            </div>
+            <div class="meta-row">复活 <span id="hud-lives">3</span>/3</div>
+          </div>
+        </div>
+        <div class="hud-center">
+          <div class="wave-card">
+            <div id="hud-wave">第一波</div>
+            <div id="hud-timer">00:00</div>
+            <div class="bar-row compact">
+              <span>破潮</span>
+              <div class="bar tide"><i id="bar-tide"></i></div>
+              <em id="hud-tide">0/12</em>
+            </div>
+          </div>
+        </div>
+        <div class="hud-right">
+          <div class="stat">斩敌 <b id="hud-kills">0</b></div>
+          <div class="stat">连斩 <b id="hud-combo">0</b></div>
+          <button id="btn-pause" class="icon-btn" type="button" title="暂停">Ⅱ</button>
+        </div>
+        <div class="skill-bar">
+          <div class="skill" data-key="J"><kbd>J</kbd><span>断岳</span><i id="cd-slash"></i></div>
+          <div class="skill" data-key="Space"><kbd>␣</kbd><span>踏影</span><i id="cd-dash"></i></div>
+          <div class="skill" data-key="Q"><kbd>Q</kbd><span>回风</span><i id="cd-spin"></i></div>
+        </div>
+      </div>
+
+      <div id="touch-ui" class="hidden">
+        <div id="stick" class="stick">
+          <div id="stick-knob" class="knob"></div>
+        </div>
+        <div class="touch-actions">
+          <button id="touch-dash" type="button">踏影</button>
+          <button id="touch-spin" type="button">回风</button>
+          <button id="touch-slash" type="button" class="big">斩</button>
+        </div>
+      </div>
+
+      <section id="upgrade-screen" class="screen hidden">
+        <div class="panel upgrades">
+          <h2>领悟秘籍</h2>
+          <p class="sub">择一本继续破潮</p>
+          <div id="upgrade-cards" class="cards"></div>
+        </div>
+      </section>
+
+      <section id="pause-screen" class="screen hidden">
+        <div class="panel pause">
+          <h2>暂停</h2>
+          <button id="btn-resume" class="btn primary" type="button">继续</button>
+          <button id="btn-quit" class="btn ghost" type="button">返回标题</button>
+        </div>
+      </section>
+
+      <section id="over-screen" class="screen hidden">
+        <div class="panel over">
+          <h2 id="over-title">潮息</h2>
+          <p id="over-stats" class="sub"></p>
+          <button id="btn-retry" class="btn primary" type="button">再入无尽</button>
+          <button id="btn-over-home" class="btn ghost" type="button">返回标题</button>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
