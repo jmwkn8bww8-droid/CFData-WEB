@@ -207,7 +207,7 @@ var (
 		{name: "user", description: "Web 认证用户名（不设置则不启用认证）", defaultValue: ""},
 		{name: "password", description: "Web 认证密码（需同时设置 -user）", defaultValue: ""},
 		{name: "session", description: "Web 登录会话有效期（分钟）", defaultValue: "720"},
-		{name: "host", description: "服务监听地址；留空监听全部地址，Android APK 建议使用 127.0.0.1", defaultValue: ""},
+		{name: "host", description: "服务监听地址；默认 127.0.0.1。绑定非本机地址时必须同时设置 -user 和 -password", defaultValue: "127.0.0.1"},
 		{name: "mode", description: "运行模式：official 或 nsb", defaultValue: "official"},
 		{name: "scanmode", description: "扫描方式：tcping（默认，TCP 握手延迟）或 httping（HTTP TTFB，延迟比 tcping 高属正常，不同模式数据不可对比）", defaultValue: "tcping"},
 		{name: "out", description: "输出文件名", defaultValue: "cfdata-results"},
