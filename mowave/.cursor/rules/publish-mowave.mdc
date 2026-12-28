@@ -1,0 +1,21 @@
+---
+description: 墨潮改完后直接发布到线上，不要等用户说发布
+alwaysApply: true
+---
+
+# 墨潮改完直接发布
+
+用户已经明确要求：改完游戏后直接发布，不要再让用户说「发布」。
+
+完成玩法、地图、画面或界面修改并在本地确认可用后，立刻构建并上传到 https://wangchensy.com/mowave/ 。不要先停下来问要不要发布。
+
+在 `mowave` 目录执行：
+
+```bash
+export PATH="/opt/homebrew/bin:$PATH"
+npm run build && COPYFILE_DISABLE=1 tar -czf /tmp/mowave-dist.tgz -C dist . && scp -i ~/.ssh/id_ed25519_wangchensy -o StrictHostKeyChecking=accept-new /tmp/mowave-dist.tgz root@212.135.120.158:/tmp/mowave-dist.tgz && ssh -i ~/.ssh/id_ed25519_wangchensy -o StrictHostKeyChecking=accept-new root@212.135.120.158 'set -e; DEST=/opt/1panel/apps/openresty/openresty/www/sites/wangchensy.com/mowave; rm -rf "$DEST/assets" "$DEST/index.html" "$DEST/editor.html" "$DEST/stage.json"; mkdir -p "$DEST"; tar -xzf /tmp/mowave-dist.tgz -C "$DEST"; rm -f /tmp/mowave-dist.tgz; find "$DEST" -name "._*" -delete; find "$DEST" -type f -name "main-*.js"'
+```
+
+需要不受沙箱限制的权限。若自动审查拦住，用同一条命令请求用户批准，不要改命令，也不要改去问用户要不要发布。
+
+发布后告诉用户网址，并提醒强制刷新。不要 git commit 或 git push，除非用户另外要求。
