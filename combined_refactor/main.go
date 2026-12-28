@@ -229,15 +229,15 @@ func main() {
 		return
 	}
 
-	http.HandleFunc("/auth/login", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/auth/login", requireLocalHost(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			handleLoginPost(w, r)
 			return
 		}
 		handleLoginPage(w, r)
-	})
-	http.HandleFunc("/auth/logout", handleLogout)
-	http.HandleFunc("/favicon.png", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	http.HandleFunc("/auth/logout", requireLocalHost(handleLogout))
+	http.HandleFunc("/favicon.png", requireLocalHost(func(w http.ResponseWriter, r *http.Request) {
 		data, err := staticFiles.ReadFile("favicon.png")
 		if err != nil {
 			http.NotFound(w, r)
@@ -246,7 +246,7 @@ func main() {
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(data)
-	})
+	}))
 
 	listenHost = normalizeListenHost(listenHost)
 	if !isLoopbackListenHost(listenHost) && !authEnabled() {
@@ -260,7 +260,7 @@ func main() {
 		}
 	}
 
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	http.HandleFunc("/", requireLocalHost(func(w http.ResponseWriter, r *http.Request) {
 		if authEnabled() && !isAuthenticated(r) {
 			http.Redirect(w, r, "/auth/login", http.StatusFound)
 			return
@@ -274,7 +274,7 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(data)
-	})
+	}))
 	http.HandleFunc("/ws", requireWSAccess(handleWebSocket))
 
 	addr := net.JoinHostPort(listenHost, strconv.Itoa(listenPort))

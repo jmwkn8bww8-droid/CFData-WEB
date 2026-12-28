@@ -3133,7 +3133,11 @@
                 }
                 updateStatus('连接断开，3秒后重连...', false);
                 log('连接断开，正在重连...');
-                setTimeout(connect, 3000);
+                setTimeout(() => {
+                    fetch('/', { credentials: 'same-origin', cache: 'no-store' })
+                        .catch(() => {})
+                        .finally(connect);
+                }, 3000);
             };
         }
 

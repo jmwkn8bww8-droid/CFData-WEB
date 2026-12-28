@@ -45,8 +45,27 @@ func initLocalAccessToken() error {
 	return nil
 }
 
+func stripHostBrackets(host string) string {
+	value := strings.TrimSpace(host)
+	if strings.HasPrefix(value, "[") && strings.HasSuffix(value, "]") && len(value) >= 2 {
+		return value[1 : len(value)-1]
+	}
+	return value
+}
+
+func requestHostname(hostport string) string {
+	value := strings.TrimSpace(hostport)
+	if value == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(value); err == nil {
+		return stripHostBrackets(host)
+	}
+	return stripHostBrackets(value)
+}
+
 func isLoopbackListenHost(host string) bool {
-	value := strings.TrimSpace(strings.ToLower(host))
+	value := strings.ToLower(stripHostBrackets(host))
 	if value == "" || value == "localhost" || value == "127.0.0.1" || value == "::1" {
 		return true
 	}
@@ -55,11 +74,32 @@ func isLoopbackListenHost(host string) bool {
 }
 
 func normalizeListenHost(host string) string {
-	value := strings.TrimSpace(host)
+	value := stripHostBrackets(host)
 	if value == "" {
 		return "127.0.0.1"
 	}
 	return value
+}
+
+func requestHostAllowed(r *http.Request) bool {
+	if authEnabled() {
+		return true
+	}
+	host := requestHostname(r.Host)
+	if host == "" {
+		return false
+	}
+	return isLoopbackListenHost(host)
+}
+
+func requireLocalHost(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !requestHostAllowed(r) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
 }
 
 func ensureLocalAccessCookie(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +131,9 @@ func hasLocalAccess(r *http.Request) bool {
 }
 
 func websocketOriginAllowed(r *http.Request) bool {
+	if !requestHostAllowed(r) {
+		return false
+	}
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	if origin == "" {
 		return true
@@ -100,6 +143,9 @@ func websocketOriginAllowed(r *http.Request) bool {
 		return false
 	}
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return false
+	}
+	if !authEnabled() && !isLoopbackListenHost(requestHostname(parsed.Host)) {
 		return false
 	}
 	return strings.EqualFold(parsed.Host, r.Host)

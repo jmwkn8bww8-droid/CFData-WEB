@@ -561,25 +561,35 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 }
 
 func redactCLIConfigSecrets(parsed interface{}) interface{} {
-	cfg, ok := parsed.(map[string]interface{})
-	if !ok {
+	switch value := parsed.(type) {
+	case map[string]interface{}:
+		for key, item := range value {
+			switch key {
+			case "ghtoken", "etpassword", "password":
+				text := strings.TrimSpace(fmt.Sprint(item))
+				if text != "" && text != "<nil>" {
+					value[key] = ""
+					value[key+"_set"] = true
+				}
+			case "proxy":
+				if proxy, ok := item.(string); ok {
+					value[key] = redactProxyURL(proxy)
+				} else {
+					redactCLIConfigSecrets(item)
+				}
+			default:
+				redactCLIConfigSecrets(item)
+			}
+		}
+		return value
+	case []interface{}:
+		for _, item := range value {
+			redactCLIConfigSecrets(item)
+		}
+		return value
+	default:
 		return parsed
 	}
-	for _, key := range []string{"ghtoken", "etpassword", "password"} {
-		value, exists := cfg[key]
-		if !exists {
-			continue
-		}
-		text := strings.TrimSpace(fmt.Sprint(value))
-		if text != "" && text != "<nil>" {
-			cfg[key] = ""
-			cfg[key+"_set"] = true
-		}
-	}
-	if proxy, ok := cfg["proxy"].(string); ok {
-		cfg["proxy"] = redactProxyURL(proxy)
-	}
-	return cfg
 }
 
 func redactProxyURL(raw string) string {
