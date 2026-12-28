@@ -481,7 +481,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				session.sendWSMessage("error", "解析配置文件失败: "+err.Error())
 				return
 			}
-			session.sendWSMessage("config_data", parsed)
+			session.sendWSMessage("config_data", redactCLIConfigSecrets(parsed))
 		},
 		"check_proxy_country": func(data json.RawMessage) {
 			if skipGeoCheck {
@@ -558,6 +558,41 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		}
 		safeHandler(request.Type, handler, request.Data)
 	}
+}
+
+func redactCLIConfigSecrets(parsed interface{}) interface{} {
+	cfg, ok := parsed.(map[string]interface{})
+	if !ok {
+		return parsed
+	}
+	for _, key := range []string{"ghtoken", "etpassword", "password"} {
+		value, exists := cfg[key]
+		if !exists {
+			continue
+		}
+		text := strings.TrimSpace(fmt.Sprint(value))
+		if text != "" && text != "<nil>" {
+			cfg[key] = ""
+			cfg[key+"_set"] = true
+		}
+	}
+	if proxy, ok := cfg["proxy"].(string); ok {
+		cfg["proxy"] = redactProxyURL(proxy)
+	}
+	return cfg
+}
+
+func redactProxyURL(raw string) string {
+	value := strings.TrimSpace(raw)
+	if value == "" || !strings.Contains(value, "@") {
+		return raw
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.User == nil {
+		return raw
+	}
+	parsed.User = url.UserPassword("redacted", "redacted")
+	return parsed.String()
 }
 
 const githubUploadMaxAttempts = 3

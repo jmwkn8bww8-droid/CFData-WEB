@@ -5,15 +5,19 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 )
 
 const sessionCookieName = "session_id"
+const localAccessCookieName = "cfdata_local"
 
 var webSessionTTL = 12 * time.Hour
+var localAccessToken string
 
 type authSession struct {
 	username  string
@@ -27,6 +31,100 @@ var authStore = struct {
 
 func authEnabled() bool {
 	return webUser != "" && webPassword != ""
+}
+
+func initLocalAccessToken() error {
+	if localAccessToken != "" {
+		return nil
+	}
+	token, err := newSessionToken()
+	if err != nil {
+		return err
+	}
+	localAccessToken = token
+	return nil
+}
+
+func isLoopbackListenHost(host string) bool {
+	value := strings.TrimSpace(strings.ToLower(host))
+	if value == "" || value == "localhost" || value == "127.0.0.1" || value == "::1" {
+		return true
+	}
+	ip := net.ParseIP(value)
+	return ip != nil && ip.IsLoopback()
+}
+
+func normalizeListenHost(host string) string {
+	value := strings.TrimSpace(host)
+	if value == "" {
+		return "127.0.0.1"
+	}
+	return value
+}
+
+func ensureLocalAccessCookie(w http.ResponseWriter, r *http.Request) {
+	if authEnabled() || localAccessToken == "" {
+		return
+	}
+	if hasLocalAccess(r) {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     localAccessCookieName,
+		Value:    localAccessToken,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func hasLocalAccess(r *http.Request) bool {
+	if localAccessToken == "" {
+		return false
+	}
+	c, err := r.Cookie(localAccessCookieName)
+	if err != nil {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(c.Value), []byte(localAccessToken)) == 1
+}
+
+func websocketOriginAllowed(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		return true
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return false
+	}
+	return strings.EqualFold(parsed.Host, r.Host)
+}
+
+func requireWSAccess(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !websocketOriginAllowed(r) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		if authEnabled() {
+			if !isAuthenticated(r) {
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				return
+			}
+			next(w, r)
+			return
+		}
+		if !hasLocalAccess(r) {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next(w, r)
+	}
 }
 
 func newSessionToken() (string, error) {

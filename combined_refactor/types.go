@@ -5,7 +5,6 @@ import (
 	"embed"
 	"fmt"
 	"net"
-	"net/http"
 	"strconv"
 	"sync"
 	"time"
@@ -284,7 +283,7 @@ type taskStarter func(ctx context.Context, session *appSession)
 var (
 	locationMap map[string]location
 
-	upgrader = websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
+	upgrader = websocket.Upgrader{CheckOrigin: websocketOriginAllowed}
 
 	configResetMutex sync.Mutex
 

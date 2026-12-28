@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -146,7 +147,7 @@ func main() {
 	cliCfg := registerCLIFlags()
 
 	flag.IntVar(&listenPort, "port", 13335, "服务监听端口")
-	flag.StringVar(&listenHost, "host", "", "服务监听地址；留空监听全部地址，Android APK 建议使用 127.0.0.1")
+	flag.StringVar(&listenHost, "host", "127.0.0.1", "服务监听地址；默认 127.0.0.1。绑定非本机地址时必须同时设置 -user 和 -password")
 	flag.StringVar(&speedTestURL, "url", autoSpeedURLValue, "测速下载地址；auto 表示由后端自动选择内置测速源")
 	flag.BoolVar(&skipGeoCheck, "skipgeo", false, "跳过地区/代理环境验证")
 	flag.StringVar(&customDNSServer, "dns", defaultDNSServers, "自定义 DNS 服务器，例如 223.5.5.5、8.8.8.8:53 或逗号分隔多个；默认系统 DNS 优先、失败回退到该内置 DNS，显式提供时强制使用指定 DNS")
@@ -247,7 +248,24 @@ func main() {
 		_, _ = w.Write(data)
 	})
 
-	http.HandleFunc("/", requireAuth(func(w http.ResponseWriter, r *http.Request) {
+	listenHost = normalizeListenHost(listenHost)
+	if !isLoopbackListenHost(listenHost) && !authEnabled() {
+		fmt.Println("启动失败: 绑定非本机地址时必须同时设置 -user 和 -password")
+		return
+	}
+	if !authEnabled() {
+		if err := initLocalAccessToken(); err != nil {
+			fmt.Printf("启动失败: 无法生成本地访问令牌: %v\n", err)
+			return
+		}
+	}
+
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if authEnabled() && !isAuthenticated(r) {
+			http.Redirect(w, r, "/auth/login", http.StatusFound)
+			return
+		}
+		ensureLocalAccessCookie(w, r)
 		data, err := staticFiles.ReadFile("index.html")
 		if err != nil {
 			http.Error(w, "无法加载页面", http.StatusInternalServerError)
@@ -256,14 +274,13 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(data)
-	}))
-	http.HandleFunc("/ws", requireAuth(handleWebSocket))
+	})
+	http.HandleFunc("/ws", requireWSAccess(handleWebSocket))
 
-	addr := fmt.Sprintf(":%d", listenPort)
-	displayHost := "localhost"
-	if strings.TrimSpace(listenHost) != "" {
-		addr = fmt.Sprintf("%s:%d", strings.TrimSpace(listenHost), listenPort)
-		displayHost = strings.TrimSpace(listenHost)
+	addr := net.JoinHostPort(listenHost, strconv.Itoa(listenPort))
+	displayHost := listenHost
+	if displayHost == "127.0.0.1" || displayHost == "::1" {
+		displayHost = "localhost"
 	}
 	fmt.Printf("CFData-WEB 版本: %s\n", appVersion)
 	go checkAndPrintUpdate("")
@@ -273,6 +290,8 @@ func main() {
 		fmt.Printf("Web 会话有效期: %s 分钟\n", strconv.Itoa(webSessionMinutes))
 	} else if webUser != "" || webPassword != "" {
 		fmt.Println("警告： 需要同时设置 -user 和 -password 才会启用认证")
+	} else {
+		fmt.Println("Web 认证未启用：仅本机可访问，页面会写入本地访问 Cookie，WebSocket 需要该 Cookie")
 	}
 	fmt.Printf("当前测速网址: %s\n", startupSpeedTestURL)
 	if skipGeoCheck {
